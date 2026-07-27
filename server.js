@@ -1,106 +1,11 @@
-//Library Imports
-const express = require("express");
-const path = require("path");
-const dotenv = require("dotenv").config();
-const morgan = require("morgan");
-const helmet = require("helmet");
-const cors = require("cors");
-const rateLimit = require("express-rate-limit");
+//Process entry point. Loads configuration, then binds the application built
+//in app.js to a port.
+require("dotenv").config();
 
-//Define Router Files
-const indexRouter = require("./routes/index");
-const usersRouter = require("./routes/users");
-const friendsRouter = require("./routes/friends");
-const graphsRouter = require("./routes/graphs");
-const postsRouter = require("./routes/posts");
-//@todo Only Likes on Posts
-const likesRouter = require("./routes/likes");
-const commentsRouter = require("./routes/comments");
+const app = require("./app");
 
-//Terminal handlers
-const { not_found, error_handler } = require("./middleware/error_handler");
-
-//Define Port
 const port = process.env.PORT;
-//Create Express App
-const app = express();
 
-//Security headers. Of these, X-Content-Type-Options: nosniff matters most
-//here: user uploads are served from /static on this same origin, so it stops
-//the browser from second-guessing a stored file's declared content type.
-app.use(helmet());
-
-//No browser client exists yet, so no origin is trusted by default. Set
-//CORS_ORIGIN to a comma-separated list when one is added, rather than
-//reflecting arbitrary origins.
-const allowed_origins = (process.env.CORS_ORIGIN || "")
-  .split(",")
-  .map(function (origin) {
-    return origin.trim();
-  })
-  .filter(Boolean);
-app.use(cors({ origin: allowed_origins.length > 0 ? allowed_origins : false }));
-
-//Bounded so a single request cannot buffer an arbitrary amount of JSON.
-app.use(express.json({ limit: "100kb" }));
-
-//Blanket ceiling on request volume per address.
-app.use(
-  rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 300,
-    standardHeaders: "draft-7",
-    legacyHeaders: false,
-    message: {
-      success: false,
-      error: "Too many requests, please try again later",
-      results: null,
-    },
-  })
-);
-
-//Credential endpoints get a far tighter budget. Login was previously
-//unthrottled, so an attacker could test passwords against a known username as
-//fast as the server would answer. Successful logins are not counted, so a
-//legitimate user is never locked out by their own activity.
-app.use(
-  ["/users/login", "/users/signUp"],
-  rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 10,
-    skipSuccessfulRequests: true,
-    standardHeaders: "draft-7",
-    legacyHeaders: false,
-    message: {
-      success: false,
-      error: "Too many attempts, please try again later",
-      results: null,
-    },
-  })
-);
-
-//Static Routes
-app.use("/static", express.static("./static"));
-
-//Logging with morgan
-app.use(morgan("tiny"));
-//Define Routes
-app.use("/", indexRouter);
-app.use("/users", usersRouter);
-app.use("/friends", friendsRouter);
-app.use("/graphs", graphsRouter);
-app.use("/posts", postsRouter);
-//@todo Only likes on Posts
-app.use("/likes", likesRouter);
-app.use("/comments", commentsRouter);
-
-//Anything that reached this point matched no route.
-app.use(not_found);
-//Must be last, and must keep its four-parameter signature: that is how Express
-//distinguishes error middleware from ordinary middleware.
-app.use(error_handler);
-
-//Create the Server
 const server = app.listen(port, function () {
   console.log(`Server is running on port ${port}`);
 });
@@ -109,8 +14,10 @@ const server = app.listen(port, function () {
 //the server. The previous callback took an `err` argument that was never
 //populated, so a failure to bind (a port already in use, for example) surfaced
 //as an uncaught exception instead of the intended message. It then called
-//console.err, which does not exist, and would have thrown again.
+//console.err, which does not exist, and would have thrown a second time.
 server.on("error", function (error) {
   console.error(`Error in starting the server: ${error.message}`);
   process.exit(1);
 });
+
+module.exports = server;

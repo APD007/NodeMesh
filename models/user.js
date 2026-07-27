@@ -80,10 +80,10 @@ module.exports.login = function ({ username, password }) {
 module.exports.getAllUsers = function () {
   return new Promise(function (resolve, reject) {
     pool.query(`SELECT username FROM users`, [], function (error, results) {
+      //A query failure is a server fault and must surface as one. Reporting it
+      //as "Users not found" disguised an outage as an ordinary empty result.
       if (error) {
-        return reject("Users not found");
-      } else if (results.length == 0) {
-        return resolve("No Users");
+        return reject(error);
       }
       return resolve(results);
     });
@@ -96,7 +96,13 @@ module.exports.getUser = function (username) {
       `SELECT username,email,create_time FROM users WHERE username=?`,
       [username],
       function (error, results) {
-        if (error || results.length == 0) {
+        //These were previously the same branch, so a database outage was
+        //reported to the caller as 404 "User Not Found" -- untrue, and it hid
+        //the failure from the logs entirely.
+        if (error) {
+          return reject(error);
+        }
+        if (results.length == 0) {
           return reject("User Not Found");
         }
         return resolve(results[0]);
