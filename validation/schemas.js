@@ -27,7 +27,17 @@ const VISIBILITY = z.preprocess(function (value) {
   return typeof value === "number" ? String(value) : value;
 }, z.enum(["0", "1", "2"]));
 
+//Feed pagination. Defaults keep an unparameterised request cheap; the ceiling
+//stops a caller asking for the whole table in one page, which is what the
+//unpaginated queries effectively did.
+const PAGINATION = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
 const schemas = {
+  pagination: PAGINATION,
+
   signUp: z.object({
     username: USERNAME,
     email: z.email("Must be a valid email address").max(255),

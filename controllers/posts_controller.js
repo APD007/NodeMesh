@@ -21,7 +21,7 @@ module.exports.createPost = function (request, response, next) {
 };
 
 module.exports.getAllPublicPosts = function (request, response, next) {
-  Post.getAllPublicPosts()
+  Post.getAllPublicPosts(request.query)
     .then(function (results) {
       return response.status(200).json({
         success: true,
@@ -34,7 +34,11 @@ module.exports.getAllPublicPosts = function (request, response, next) {
 
 module.exports.getAllFriendsPosts = function (request, response, next) {
   let username = request.auth.username;
-  Post.getAllFriendsPosts({ username: username })
+  Post.getAllFriendsPosts({
+    username: username,
+    limit: request.query.limit,
+    offset: request.query.offset,
+  })
     .then(function (results) {
       return response.status(200).json({
         success: true,
@@ -46,7 +50,11 @@ module.exports.getAllFriendsPosts = function (request, response, next) {
 };
 module.exports.getAllExtendedFriendsPosts = function (request, response, next) {
   let username = request.auth.username;
-  Post.getAllExtendedFriendsPosts({ username: username })
+  Post.getAllExtendedFriendsPosts({
+    username: username,
+    limit: request.query.limit,
+    offset: request.query.offset,
+  })
     .then(function (results) {
       return response.status(200).json({
         success: true,

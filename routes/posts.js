@@ -17,7 +17,6 @@ const router = express.Router();
 //Populates the caller's friend and extended-friend sets in Redis, which the
 //friends-scoped queries below read from.
 const load_graph = [build_graph, shortest_paths, load_friends];
-const graph_loaded = [verify_token].concat(load_graph);
 
 //Define Routes
 //uploadFile must run before validation: the body of a multipart request is not
@@ -27,19 +26,23 @@ router.post(
   [verify_token, uploadFile, validate_request(schemas.createPost)],
   postsController.createPost
 );
+//Feed routes take ?limit and ?offset. Validation supplies the defaults, so the
+//controllers can rely on both being present and numeric.
+const paginated = validate_request(schemas.pagination, "query");
+
 router.get(
   "/getAllPublicPosts",
-  verify_token,
+  [verify_token, paginated],
   postsController.getAllPublicPosts
 );
 router.get(
   "/getAllFriendsPosts",
-  graph_loaded,
+  [verify_token, paginated].concat(load_graph),
   postsController.getAllFriendsPosts
 );
 router.get(
   "/getAllExtendedFriendsPosts",
-  graph_loaded,
+  [verify_token, paginated].concat(load_graph),
   postsController.getAllExtendedFriendsPosts
 );
 
