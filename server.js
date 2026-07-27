@@ -14,6 +14,9 @@ const postsRouter = require("./routes/posts");
 const likesRouter = require("./routes/likes");
 const commentsRouter = require("./routes/comments");
 
+//Terminal handlers
+const { not_found, error_handler } = require("./middleware/error_handler");
+
 //Define Port
 const port = process.env.PORT;
 //Create Express App
@@ -36,11 +39,23 @@ app.use("/posts", postsRouter);
 app.use("/likes", likesRouter);
 app.use("/comments", commentsRouter);
 
+//Anything that reached this point matched no route.
+app.use(not_found);
+//Must be last, and must keep its four-parameter signature: that is how Express
+//distinguishes error middleware from ordinary middleware.
+app.use(error_handler);
+
 //Create the Server
-app.listen(port, function (err) {
-  if (err) {
-    console.err(`Error in starting the server ${err}`);
-  } else {
-    console.log(`Server is running on port ${port}`);
-  }
+const server = app.listen(port, function () {
+  console.log(`Server is running on port ${port}`);
+});
+
+//app.listen does not pass startup failures to its callback -- it emits them on
+//the server. The previous callback took an `err` argument that was never
+//populated, so a failure to bind (a port already in use, for example) surfaced
+//as an uncaught exception instead of the intended message. It then called
+//console.err, which does not exist, and would have thrown again.
+server.on("error", function (error) {
+  console.error(`Error in starting the server: ${error.message}`);
+  process.exit(1);
 });

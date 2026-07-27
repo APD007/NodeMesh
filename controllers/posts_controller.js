@@ -1,6 +1,6 @@
 const Post = require("../models/post");
 
-module.exports.createPost = function (request, response) {
+module.exports.createPost = function (request, response, next) {
   let form_data = {
     username: request.auth.username,
     content: request.body.content,
@@ -15,16 +15,10 @@ module.exports.createPost = function (request, response) {
         results: results,
       });
     })
-    .catch(function (error) {
-      return response.status(400).json({
-        success: false,
-        error: error,
-        results: null,
-      });
-    });
+    .catch(next);
 };
 
-module.exports.getAllPublicPosts = function (request, response) {
+module.exports.getAllPublicPosts = function (request, response, next) {
   Post.getAllPublicPosts()
     .then(function (results) {
       return response.status(200).json({
@@ -33,16 +27,10 @@ module.exports.getAllPublicPosts = function (request, response) {
         results: results,
       });
     })
-    .catch(function (error) {
-      return response.status(400).json({
-        success: false,
-        error: error,
-        results: null,
-      });
-    });
+    .catch(next);
 };
 
-module.exports.getAllFriendsPosts = function (request, response) {
+module.exports.getAllFriendsPosts = function (request, response, next) {
   let username = request.auth.username;
   Post.getAllFriendsPosts({ username: username })
     .then(function (results) {
@@ -52,15 +40,9 @@ module.exports.getAllFriendsPosts = function (request, response) {
         results: results,
       });
     })
-    .catch(function (error) {
-      return response.status(400).json({
-        success: false,
-        error: error,
-        results: null,
-      });
-    });
+    .catch(next);
 };
-module.exports.getAllExtendedFriendsPosts = function (request, response) {
+module.exports.getAllExtendedFriendsPosts = function (request, response, next) {
   let username = request.auth.username;
   Post.getAllExtendedFriendsPosts({ username: username })
     .then(function (results) {
@@ -70,16 +52,10 @@ module.exports.getAllExtendedFriendsPosts = function (request, response) {
         results: results,
       });
     })
-    .catch(function (error) {
-      return response.status(400).json({
-        success: false,
-        error: error,
-        results: null,
-      });
-    });
+    .catch(next);
 };
 
-module.exports.getSinglePublicPost = function (request, response) {
+module.exports.getSinglePublicPost = function (request, response, next) {
   let post_id = request.body.post_id;
   Post.getSinglePublicPost({ post_id: post_id })
     .then(function (results) {
@@ -89,16 +65,10 @@ module.exports.getSinglePublicPost = function (request, response) {
         results: results,
       });
     })
-    .catch(function (error) {
-      return response.status(400).json({
-        success: false,
-        error: error,
-        results: null,
-      });
-    });
+    .catch(next);
 };
 
-module.exports.getSingleFriendsPost = function (request, response) {
+module.exports.getSingleFriendsPost = function (request, response, next) {
   let username = request.auth.username;
   let post_id = request.body.post_id;
   Post.getSingleFriendsPost({ username: username, post_id: post_id })
@@ -109,16 +79,10 @@ module.exports.getSingleFriendsPost = function (request, response) {
         results: results,
       });
     })
-    .catch(function (error) {
-      return response.status(400).json({
-        success: false,
-        error: error,
-        results: null,
-      });
-    });
+    .catch(next);
 };
 
-module.exports.getSingleExtendedFriendsPost = function (request, response) {
+module.exports.getSingleExtendedFriendsPost = function (request, response, next) {
   let username = request.auth.username;
   let post_id = request.body.post_id;
   Post.getSingleExtendedFriendsPost({
@@ -132,11 +96,5 @@ module.exports.getSingleExtendedFriendsPost = function (request, response) {
         results: results,
       });
     })
-    .catch(function (error) {
-      return response.status(400).json({
-        success: false,
-        error: error,
-        results: null,
-      });
-    });
+    .catch(next);
 };

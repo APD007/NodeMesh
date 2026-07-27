@@ -1,7 +1,7 @@
 const Graph = require("../models/graph");
 
 //Get Friends
-module.exports.getFriends = async function (request, response) {
+module.exports.getFriends = async function (request, response, next) {
   let username = request.auth.username;
   Graph.getFriends({ username })
     .then(function (results) {
@@ -11,16 +11,10 @@ module.exports.getFriends = async function (request, response) {
         results: results,
       });
     })
-    .catch(function (error) {
-      return response.status(400).json({
-        success: false,
-        error: error,
-        results: null,
-      });
-    });
+    .catch(next);
 };
 //Get Extended Friends
-module.exports.getExtendedFriends = async function (request, response) {
+module.exports.getExtendedFriends = async function (request, response, next) {
   let username = request.auth.username;
   Graph.getExtendedFriends({ username })
     .then(function (results) {
@@ -30,16 +24,10 @@ module.exports.getExtendedFriends = async function (request, response) {
         results: results,
       });
     })
-    .catch(function (error) {
-      return response.status(400).json({
-        success: false,
-        error: error,
-        results: null,
-      });
-    });
+    .catch(next);
 };
 //Get Recommendations
-module.exports.getRecommendations = async function (request, response) {
+module.exports.getRecommendations = async function (request, response, next) {
   let username = request.auth.username;
   Graph.getRecommendations({ username })
     .then(function (results) {
@@ -49,11 +37,5 @@ module.exports.getRecommendations = async function (request, response) {
         results: results,
       });
     })
-    .catch(function (error) {
-      return response.status(400).json({
-        success: false,
-        error: error,
-        results: null,
-      });
-    });
+    .catch(next);
 };

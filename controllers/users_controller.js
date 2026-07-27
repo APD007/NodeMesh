@@ -3,7 +3,7 @@ const User = require("../models/user");
 
 //Controller Actions
 //signup
-module.exports.signUp = async function (request, response) {
+module.exports.signUp = async function (request, response, next) {
   let form_data = {
     username: request.body.username,
     email: request.body.email,
@@ -17,24 +17,11 @@ module.exports.signUp = async function (request, response) {
         results,
       });
     })
-    .catch(function (error) {
-      if (error == "Username Already Taken") {
-        return response.status(400).json({
-          success: false,
-          error: error,
-          results: null,
-        });
-      }
-      return response.status(400).json({
-        success: false,
-        error: error,
-        results: null,
-      });
-    });
+    .catch(next);
 };
 
 //login
-module.exports.login = async function (request, response) {
+module.exports.login = async function (request, response, next) {
   User.login(request.body)
     .then(function (results) {
       return response.status(200).json({
@@ -43,30 +30,11 @@ module.exports.login = async function (request, response) {
         results,
       });
     })
-    .catch(function (error) {
-      if (error == "Password Incorrect") {
-        return response.status(401).json({
-          success: false,
-          error: "Password Incorrect",
-          results: null,
-        });
-      } else if (error == "Invalid Username or Password") {
-        return response.status(401).json({
-          success: false,
-          error: "Invalid Username or Password",
-          results: null,
-        });
-      }
-      return response.status(400).json({
-        success: false,
-        error: error,
-        results: null,
-      });
-    });
+    .catch(next);
 };
 
 //Get all Users
-module.exports.getAllUsers = async function (request, response) {
+module.exports.getAllUsers = async function (request, response, next) {
   User.getAllUsers()
     .then(function (results) {
       return response.status(200).json({
@@ -75,16 +43,10 @@ module.exports.getAllUsers = async function (request, response) {
         results: results,
       });
     })
-    .catch(function (error) {
-      return response.status(400).json({
-        success: false,
-        error: error,
-        results: null,
-      });
-    });
+    .catch(next);
 };
 //Get One User (Authenticated Request)
-module.exports.getUser = async function (request, response) {
+module.exports.getUser = async function (request, response, next) {
   const username = request.params.username;
   if (!username) {
     return response.status(404).json({
@@ -101,18 +63,5 @@ module.exports.getUser = async function (request, response) {
         results,
       });
     })
-    .catch(function (error) {
-      if (error == "User Not Found") {
-        return response.status(404).json({
-          success: false,
-          error: error,
-          results: null,
-        });
-      }
-      return response.status(400).json({
-        success: false,
-        error: error,
-        results: null,
-      });
-    });
+    .catch(next);
 };

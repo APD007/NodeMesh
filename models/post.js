@@ -108,7 +108,7 @@ module.exports.getSinglePublicPost = function ({ post_id: post_id }) {
         if (error) {
           return reject(error);
         } else if (results.length == 0) {
-          return reject("No Post with such id exits");
+          return reject("No Post with such id exists");
         } else {
           return resolve(results[0]);
         }
@@ -130,7 +130,7 @@ module.exports.getSingleFriendsPost = function ({
         if (error) {
           return reject(error);
         } else if (results.length == 0) {
-          return reject("Post with such id doesnot exits");
+          return reject("Post with such id does not exist");
         } else {
           let rows = Object.values(JSON.parse(JSON.stringify(results)));
           let user_friends;
@@ -164,7 +164,7 @@ module.exports.getSingleExtendedFriendsPost = function ({
         if (error) {
           return reject(error);
         } else if (results.length == 0) {
-          return reject("Post with such id doesnot exits");
+          return reject("Post with such id does not exist");
         } else {
           let rows = Object.values(JSON.parse(JSON.stringify(results)));
           let user_extended_friends;
