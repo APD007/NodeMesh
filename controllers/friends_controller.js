@@ -35,6 +35,7 @@ module.exports.sendRequest = async function (request, response) {
 module.exports.acceptRequest = async function (request, response) {
   let form_data = {
     request_id: request.body.request_id,
+    username: request.auth.username,
   };
   Friend.acceptRequest(form_data)
     .then(function (results) {
@@ -45,6 +46,13 @@ module.exports.acceptRequest = async function (request, response) {
       });
     })
     .catch(function (error) {
+      if (error == "Not Authorized") {
+        return response.status(403).json({
+          success: false,
+          error: error,
+          results: null,
+        });
+      }
       return response.status(400).json({
         success: false,
         error: error,
@@ -56,6 +64,7 @@ module.exports.acceptRequest = async function (request, response) {
 module.exports.rejectRequest = async function (request, response) {
   let form_data = {
     request_id: request.body.request_id,
+    username: request.auth.username,
   };
   Friend.rejectRequest(form_data)
     .then(function (results) {
@@ -66,6 +75,13 @@ module.exports.rejectRequest = async function (request, response) {
       });
     })
     .catch(function (error) {
+      if (error == "Not Authorized") {
+        return response.status(403).json({
+          success: false,
+          error: error,
+          results: null,
+        });
+      }
       return response.status(400).json({
         success: false,
         error: error,
