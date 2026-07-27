@@ -1,6 +1,13 @@
 services:
   mysql:
     image: mysql:8.0
+    # MySQL 8 authenticates with caching_sha2_password by default, and the
+    # mysql@2 driver this project uses has no implementation for it -- the
+    # connection fails with ER_NOT_SUPPORTED_AUTH_MODE before a single query
+    # runs. Pinning the older plugin makes the stack work with the driver as it
+    # stands. The real fix is migrating to mysql2, which speaks both; this flag
+    # should come out when that happens.
+    command: --default-authentication-plugin=mysql_native_password
     environment:
       MYSQL_ROOT_PASSWORD: root
       MYSQL_DATABASE: NodeMesh_dev

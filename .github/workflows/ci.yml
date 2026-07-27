@@ -71,8 +71,25 @@ jobs:
           docker compose logs
           exit 1
 
-      - name: Check readiness reports the database reachable
-        run: curl -fsS http://localhost:8000/ready | tee /dev/stderr | grep -q '"database":"ok"'
+      # /health answers before MySQL has necessarily finished initialising, so
+      # readiness needs its own wait rather than being checked once.
+      - name: Wait for readiness to report the database reachable
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/ready 2>/dev/null | grep -q '"database":"ok"'; then
+              echo "database reachable"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "readiness never reported the database reachable"
+          curl -s http://localhost:8000/ready || true
+          docker compose logs
+          exit 1
+
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose logs
 
       - name: Tear down
         if: always()
