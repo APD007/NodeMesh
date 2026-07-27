@@ -19,7 +19,9 @@ describe("signUp", () => {
     ["a malformed email", { email: "not-an-email" }],
     ["a short password", { password: "short" }],
   ])("rejects %s", (_label, override) => {
-    expect(schemas.signUp.safeParse({ ...valid, ...override }).success).toBe(false);
+    expect(schemas.signUp.safeParse({ ...valid, ...override }).success).toBe(
+      false
+    );
   });
 
   test("reports every problem at once rather than one per round trip", () => {
@@ -51,41 +53,59 @@ describe("login", () => {
 
   test("still requires both fields", () => {
     expect(schemas.login.safeParse({ username: "name7" }).success).toBe(false);
-    expect(schemas.login.safeParse({ username: "", password: "7" }).success).toBe(false);
+    expect(
+      schemas.login.safeParse({ username: "", password: "7" }).success
+    ).toBe(false);
   });
 });
 
 describe("createPost", () => {
   test("accepts visibility as a string or a number", () => {
     ["0", "1", "2"].forEach((v) => {
-      expect(schemas.createPost.parse({ content: "hi", visibility: v }).visibility).toBe(v);
+      expect(
+        schemas.createPost.parse({ content: "hi", visibility: v }).visibility
+      ).toBe(v);
     });
     [0, 1, 2].forEach((v) => {
-      expect(schemas.createPost.parse({ content: "hi", visibility: v }).visibility).toBe(String(v));
+      expect(
+        schemas.createPost.parse({ content: "hi", visibility: v }).visibility
+      ).toBe(String(v));
     });
   });
 
   test("rejects a visibility outside the column's enum", () => {
     [3, "3", "public", true, null].forEach((v) => {
-      expect(schemas.createPost.safeParse({ content: "hi", visibility: v }).success).toBe(false);
+      expect(
+        schemas.createPost.safeParse({ content: "hi", visibility: v }).success
+      ).toBe(false);
     });
   });
 
   test("rejects content longer than the varchar(255) column", () => {
     expect(
-      schemas.createPost.safeParse({ content: "a".repeat(256), visibility: "0" }).success
+      schemas.createPost.safeParse({
+        content: "a".repeat(256),
+        visibility: "0",
+      }).success
     ).toBe(false);
     expect(
-      schemas.createPost.safeParse({ content: "a".repeat(255), visibility: "0" }).success
+      schemas.createPost.safeParse({
+        content: "a".repeat(255),
+        visibility: "0",
+      }).success
     ).toBe(true);
   });
 
   test("rejects empty or whitespace-only content", () => {
-    expect(schemas.createPost.safeParse({ content: "   ", visibility: "0" }).success).toBe(false);
+    expect(
+      schemas.createPost.safeParse({ content: "   ", visibility: "0" }).success
+    ).toBe(false);
   });
 
   test("trims content", () => {
-    expect(schemas.createPost.parse({ content: "  hi  ", visibility: "0" }).content).toBe("hi");
+    expect(
+      schemas.createPost.parse({ content: "  hi  ", visibility: "0" }).content
+    ).toBe("hi");
   });
 });
 
@@ -98,9 +118,12 @@ describe("identifier schemas", () => {
 
   //deleteComment is authorized against the post, so it needs both ids.
   test("deleteComment requires post_id as well as comment_id", () => {
-    expect(schemas.deleteComment.safeParse({ comment_id: "c1" }).success).toBe(false);
+    expect(schemas.deleteComment.safeParse({ comment_id: "c1" }).success).toBe(
+      false
+    );
     expect(
-      schemas.deleteComment.safeParse({ comment_id: "c1", post_id: "p1" }).success
+      schemas.deleteComment.safeParse({ comment_id: "c1", post_id: "p1" })
+        .success
     ).toBe(true);
   });
 });

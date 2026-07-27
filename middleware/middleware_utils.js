@@ -37,9 +37,8 @@ module.exports.buildGraph = function () {
       for (let edge of edges) {
         graph.addEdge(edge.friend_one, edge.friend_two);
       }
-      let new_promise;
       try {
-        new_promise = await redisSetGraph(graph.stringify());
+        await redisSetGraph(graph.stringify());
       } catch (error) {
         return reject(error);
       }
@@ -63,9 +62,8 @@ module.exports.shortestPaths = function ({ username: username }) {
     }
     graph = new Graph(graph);
     let results = graph.shortestPaths(username);
-    let new_promise;
     try {
-      new_promise = await redisSetShortestPaths(username, results);
+      await redisSetShortestPaths(username, results);
     } catch (error) {
       return reject(error);
     }
@@ -94,15 +92,13 @@ module.exports.loadFriends = function ({ username: username }) {
         extended_friends.push(user);
       }
     }
-    let new_promise;
     try {
-      new_promise = await redisSetFriends(username, friends);
+      await redisSetFriends(username, friends);
     } catch (error) {
       return reject(error);
     }
-    let new_promise_2;
     try {
-      new_promise_2 = await redisSetExtendedFriends(username, extended_friends);
+      await redisSetExtendedFriends(username, extended_friends);
     } catch (error) {
       return reject(error);
     }
@@ -125,12 +121,8 @@ module.exports.loadRecommendations = function ({ username: username }) {
     }
     graph = new Graph(graph);
     let friend_recommendations = graph.recommendFriends(username);
-    let new_promise;
     try {
-      new_promise = await redisSetFriendRecommendations(
-        username,
-        friend_recommendations
-      );
+      await redisSetFriendRecommendations(username, friend_recommendations);
     } catch (error) {
       return reject(error);
     }

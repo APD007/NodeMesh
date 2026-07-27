@@ -32,10 +32,7 @@ module.exports.createPost = function ({
 //cannot duplicate or skip a row when two posts share a timestamp.
 const FEED_ORDER = `ORDER BY create_time DESC, post_id DESC LIMIT ? OFFSET ?`;
 
-module.exports.getAllPublicPosts = function ({
-  limit: limit,
-  offset: offset,
-}) {
+module.exports.getAllPublicPosts = function ({ limit: limit, offset: offset }) {
   return new Promise(function (resolve, reject) {
     pool.query(
       `SELECT * FROM posts WHERE visibility=? ${FEED_ORDER}`,

@@ -92,7 +92,11 @@ module.exports.getSingleFriendsPost = function (request, response, next) {
     .catch(next);
 };
 
-module.exports.getSingleExtendedFriendsPost = function (request, response, next) {
+module.exports.getSingleExtendedFriendsPost = function (
+  request,
+  response,
+  next
+) {
   let username = request.auth.username;
   let post_id = request.body.post_id;
   Post.getSingleExtendedFriendsPost({

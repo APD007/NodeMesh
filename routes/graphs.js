@@ -10,7 +10,6 @@ const {
   load_friends,
   load_recommendations,
 } = require("../middleware/graph_middlewares");
-const { verify } = require("jsonwebtoken");
 
 //Create Router
 const router = express.Router();

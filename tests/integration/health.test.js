@@ -32,7 +32,7 @@ describe("/health", () => {
 
 describe("/ready", () => {
   test("reports ready when the database answers", async () => {
-    db.on(/SELECT 1/i, [{ "1": 1 }]);
+    db.on(/SELECT 1/i, [{ 1: 1 }]);
     const res = await request(app).get("/ready");
     expect(res.status).toBe(200);
     expect(res.body.results.database).toBe("ok");

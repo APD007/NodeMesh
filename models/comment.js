@@ -30,7 +30,7 @@ module.exports.deleteComment = function ({
     pool.query(
       `DELETE FROM comments WHERE comment_id=? AND username=?`,
       [comment_id, username],
-      function (error, results) {
+      function (error) {
         if (error) {
           return reject(error);
         } else {

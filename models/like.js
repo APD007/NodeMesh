@@ -21,7 +21,7 @@ module.exports.unlike = function ({ username: username, post_id: post_id }) {
     pool.query(
       `DELETE FROM likes WHERE post_id=? AND username=?`,
       [post_id, username],
-      function (error, results) {
+      function (error) {
         if (error) {
           return reject(error);
         } else {

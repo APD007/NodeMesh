@@ -23,9 +23,12 @@ const ID = z.string().trim().min(1).max(255);
 //number or as a string, so numbers are narrowed to their string form first.
 //Anything else, including undefined, is left alone so it is reported as
 //missing or invalid rather than being stringified into a bogus value.
-const VISIBILITY = z.preprocess(function (value) {
-  return typeof value === "number" ? String(value) : value;
-}, z.enum(["0", "1", "2"]));
+const VISIBILITY = z.preprocess(
+  function (value) {
+    return typeof value === "number" ? String(value) : value;
+  },
+  z.enum(["0", "1", "2"])
+);
 
 //Feed pagination. Defaults keep an unparameterised request cheap; the ceiling
 //stops a caller asking for the whole table in one page, which is what the

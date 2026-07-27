@@ -55,7 +55,9 @@ describe("accepting a friend request", () => {
       .set("access_token", token_for("mallory"))
       .send({ request_id: "r1" });
 
-    const update = db.state.queries.find((q) => /UPDATE friend_requests/i.test(q.sql));
+    const update = db.state.queries.find((q) =>
+      /UPDATE friend_requests/i.test(q.sql)
+    );
     //Check and write must be one statement; a separate SELECT-then-UPDATE
     //would leave a window for a concurrent accept.
     expect(update.sql).toMatch(/to_user\s*=\s*\?/);
@@ -70,7 +72,9 @@ describe("accepting a friend request", () => {
       //A spoofed username in the body must be ignored.
       .send({ request_id: "r1", username: "bob", to_user: "bob" });
 
-    const update = db.state.queries.find((q) => /UPDATE friend_requests/i.test(q.sql));
+    const update = db.state.queries.find((q) =>
+      /UPDATE friend_requests/i.test(q.sql)
+    );
     expect(update.params).toContain("mallory");
     expect(update.params).not.toContain("bob");
   });
@@ -84,7 +88,9 @@ describe("accepting a friend request", () => {
       .set("access_token", token_for("bob"))
       .send({ request_id: "r1" });
     expect(res.status).toBe(403);
-    const inserts = db.state.queries.filter((q) => /INSERT INTO friends/i.test(q.sql));
+    const inserts = db.state.queries.filter((q) =>
+      /INSERT INTO friends/i.test(q.sql)
+    );
     expect(inserts).toHaveLength(0);
   });
 
@@ -136,7 +142,9 @@ describe("sending a friend request", () => {
       .post("/friends/sendRequest")
       .set("access_token", token_for("alice"))
       .send({ to_user: "bob", from_user: "carol" });
-    const insert = db.state.queries.find((q) => /INSERT INTO friend_requests/i.test(q.sql));
+    const insert = db.state.queries.find((q) =>
+      /INSERT INTO friend_requests/i.test(q.sql)
+    );
     expect(insert.params).toContain("alice");
     expect(insert.params).not.toContain("carol");
   });

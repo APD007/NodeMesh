@@ -5,14 +5,6 @@
 function create_fake_redis() {
   const store = new Map();
 
-  function setter(key_for) {
-    return async function (a, b) {
-      const key = key_for(a);
-      const value = key_for.length === 1 ? b : a;
-      store.set(key, JSON.stringify(value));
-    };
-  }
-
   const api = {
     __store: store,
     __reset: function () {
@@ -65,11 +57,14 @@ function create_fake_redis() {
   };
 
   //Clear helpers the application exports but these tests do not exercise.
-  ["redisClearShortestPaths", "redisClearFriends", "redisClearExtendedFriends", "redisClearFriendRecommendations"].forEach(
-    function (name) {
-      api[name] = async function () {};
-    }
-  );
+  [
+    "redisClearShortestPaths",
+    "redisClearFriends",
+    "redisClearExtendedFriends",
+    "redisClearFriendRecommendations",
+  ].forEach(function (name) {
+    api[name] = async function () {};
+  });
 
   return api;
 }

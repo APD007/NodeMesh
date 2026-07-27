@@ -69,7 +69,9 @@ describe("the friends feed", () => {
     await request(app)
       .get("/posts/getAllFriendsPosts")
       .set("access_token", token_for("alice"));
-    expect(feed_query().sql).toMatch(/ORDER BY create_time DESC, post_id DESC/i);
+    expect(feed_query().sql).toMatch(
+      /ORDER BY create_time DESC, post_id DESC/i
+    );
   });
 
   test("a user with no friends does not query at all", async () => {

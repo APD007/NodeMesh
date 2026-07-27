@@ -54,7 +54,9 @@ beforeEach(() => {
 
 describe("authentication", () => {
   test("rejects a request with no token", async () => {
-    const res = await request(app).post("/likes/getLikes").send({ post_id: "p1" });
+    const res = await request(app)
+      .post("/likes/getLikes")
+      .send({ post_id: "p1" });
     expect(res.status).toBe(401);
     expect(res.body.success).toBe(false);
   });

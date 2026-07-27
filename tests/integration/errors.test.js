@@ -44,7 +44,8 @@ describe("database failures", () => {
     );
     error.code = "ER_NO_SUCH_TABLE";
     error.errno = 1146;
-    error.sql = "SELECT username, email, create_time FROM users WHERE username=?";
+    error.sql =
+      "SELECT username, email, create_time FROM users WHERE username=?";
     return error;
   }
 
@@ -122,10 +123,18 @@ describe("malformed requests", () => {
 describe("response envelope", () => {
   test("is consistent across success and failure", async () => {
     const failure = await request(app).get("/no/such/route");
-    expect(Object.keys(failure.body).sort()).toEqual(["error", "results", "success"]);
+    expect(Object.keys(failure.body).sort()).toEqual([
+      "error",
+      "results",
+      "success",
+    ]);
 
     const success = await request(app).get("/");
-    expect(Object.keys(success.body).sort()).toEqual(["error", "results", "success"]);
+    expect(Object.keys(success.body).sort()).toEqual([
+      "error",
+      "results",
+      "success",
+    ]);
     expect(success.body.success).toBe(true);
   });
 });

@@ -43,7 +43,12 @@ function error_handler(error, request, response, next) {
   //caller's fault -- reporting them as 500 would wrongly blame the server.
   //Only expose === true is honoured, so a 5xx from a dependency still falls
   //through to the generic branch below.
-  if (error && error.expose === true && error.status >= 400 && error.status < 500) {
+  if (
+    error &&
+    error.expose === true &&
+    error.status >= 400 &&
+    error.status < 500
+  ) {
     return response.status(error.status).json({
       success: false,
       error: error.message,

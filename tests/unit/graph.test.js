@@ -63,9 +63,7 @@ describe("Graph.shortestPaths", () => {
   test("unreachable distances survive a Redis round trip as non-matching", () => {
     //Distances are JSON-encoded into Redis, which turns Infinity into null.
     //loadFriends then buckets on ranges, and null must fall in neither.
-    const d = JSON.parse(
-      JSON.stringify(seeded_graph().shortestPaths("ghost"))
-    );
+    const d = JSON.parse(JSON.stringify(seeded_graph().shortestPaths("ghost")));
     expect(d.name1).toBeNull();
     expect(d.name1 === 1).toBe(false);
     expect(d.name1 >= 2 && d.name1 < 5).toBe(false);
