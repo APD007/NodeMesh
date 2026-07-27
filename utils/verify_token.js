@@ -99,60 +99,7 @@ function verify_access(request, response, next) {
   );
 }
 
-function verify_group_access(request, response, next) {
-  let username = request.auth.username;
-  let group_id = request.body.group_id;
-  pool.query(
-    `SELECT * FROM user_group_map WHERE username=? AND group_id=?`,
-    [username, group_id],
-    async function (error, results) {
-      if (error) {
-        return response.status(400).json({
-          success: false,
-          error: error,
-          results: null,
-        });
-      } else if (results.length == 0) {
-        return response.status(400).json({
-          success: false,
-          error: error,
-          results: null,
-        });
-      } else {
-        next();
-      }
-    }
-  );
-}
-
-function is_group_admin(request, response, next) {
-  let username = request.auth.username;
-  let group_id = request.body.group_id;
-  pool.query(
-    `SELECT * FROM user_groups WHERE group_id=? AND group_admin=?`,
-    [group_id, username],
-    async function (error, results) {
-      if (error) {
-        return response.status(400).json({
-          success: false,
-          error: error,
-          results: null,
-        });
-      } else if (results.length == 0) {
-        return response.status(400).json({
-          success: false,
-          error: error,
-          results: null,
-        });
-      } else {
-        next();
-      }
-    }
-  );
-}
 module.exports = {
   verify_token,
   verify_access,
-  verify_group_access,
-  is_group_admin,
 };

@@ -13,7 +13,6 @@ const postsRouter = require("./routes/posts");
 //@todo Only Likes on Posts
 const likesRouter = require("./routes/likes");
 const commentsRouter = require("./routes/comments");
-const groupsRouter = require("./routes/groups");
 
 //Define Port
 const port = process.env.PORT;
@@ -36,7 +35,6 @@ app.use("/posts", postsRouter);
 //@todo Only likes on Posts
 app.use("/likes", likesRouter);
 app.use("/comments", commentsRouter);
-app.use("/groups", groupsRouter);
 
 //Create the Server
 app.listen(port, function (err) {
