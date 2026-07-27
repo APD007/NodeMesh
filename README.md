@@ -1,878 +1,253 @@
 # NodeMesh
 
-Implemetation of a Social Networking Website
+A social networking REST API where **post visibility is derived from distance in a friendship graph** rather than from a friendship flag.
 
-### Task List
+This is a backend service. There is no frontend.
 
-- [x] Create Project Structure
-- [x] Implement Authentication
-- [x] Implement Get all Users
-- [x] Implement Friends
-- [x] Find Immediate Friends
-- [x] Find Mutual Friends
-- [x] Make Relationship Graph
-- [x] Add Redis
-  - [x] Jaccard Coefficient from all Users
-  - [x] Shortest Path from all Users
-  - [x] Store Friends
-- [x] Recommend Friends
-- [x] Implement Posts
-- [x] Display Public Posts
-- [x] Display Friend Posts
-- [x] Display Posts of Friend of Friends
-- [x] Implement Image Upload
-- [x] Implement Get Single Post
-- [x] Implement Likes on Posts
-- [x] Implement Comments on Posts
-- [x] Implement User Profiles
+---
 
-### Databases
+## The idea
 
-- Mysql
-  - Database dump in ./static/documentation
-- Redis
+Most social applications store a boolean: are these two users friends? NodeMesh instead treats the user base as an undirected graph, with a friendship as an edge, and asks how far apart two people are.
 
-### Environment Variables
+A post declares one of three audiences:
 
-- PORT - Server Port
-- SALT_ROUNDS - Bcrypt
-- DB_HOST - Mysql Host
-- DB_USER - Mysql user
-- DB_PASSWORD - Mysql password
-- DB_NAME - Mysql Database name
-- DB_PORT - Mysql port
-- SIGN_SECRET - JWT Sign Secret
-- EXPIRY - Redis Cache Expiry
-- FILE_PATH - Multer File Uploads
+| `visibility` | Audience           | Graph distance from the author |
+| ------------ | ------------------ | ------------------------------ |
+| `0`          | Public             | any                            |
+| `1`          | Friends            | 1                              |
+| `2`          | Friends of friends | 2 to 4                         |
 
-### Folder Structure
+Authorization is then a graph query: _may this user reach the author within the distance the post allows?_ The same idea drives friend recommendations, which rank candidates by the **Jaccard coefficient** of their neighbour sets — the proportion of a pair's combined friends that they have in common.
 
-```js
-├── README.md
-├── .env
-├── .gitignore
-├── config
-│   └── db.js // Connect to MYSQL Database
-├── controllers
-│   ├── friends_controller.js // /friends Controllers
-│   ├── graphs_controller.js // /graphs Controllers
-│   ├── index_controller.js // / Controllers
-│   ├── posts_controller.js // /posts Controllers
-│   └── users_controller.js // /users Controllers
-├── middleware
-│   ├── graph_middlewares.js // Middleware to Load Graph for friends and extended_friends
-│   ├── middleware_utils.js // Graph Middleware Utils
-│   └── upload_middleware.js // Multer
-├── models
-│   ├── friend.js // Friend Model
-│   ├── graph.js // Graph Model
-│   ├── post.js // Post Model
-│   └── user.js // User Model
-├── package-lock.json
-├── package.json
-├── routes
-│   ├── friends.js // /friends
-│   ├── graphs.js // /graphs
-│   ├── index.js // /
-│   ├── posts.js // /posts
-│   └── users.js // /users
-├── server.js // Main App Entry Point
-├── static
-│   ├── documentation
-│   │   ├── NodeMesh.md
-│   │   ├── NodeMesh.postman_collection.json
-│   │   ├── NodeMesh_dev_data_dump_2022-02-12_222010.sql
-│   │   └── NodeMesh_dev_db_struct_2022-02-12_221900.sql
-│   └── uploads
-│       └── 1udo61a7du80ab8f3l9pxysilicate-structures.jpg
-└── utils
-    ├── DataStructures.js // Graph,PriorityQueue
-    ├── get_friendship_data.js // Helpers for friends SQL
-    ├── graph_utils.js // Build Graph Utils
-    ├── redis_utils.js // Redis Setup and Helpers
-    ├── uid.js // Generate Unique ID
-    ├── validate.js // Get Unique Username
-    ├── validate_username.js // Login Helper
-    └── verify_token.js // JWT Helper
+---
+
+## How a request flows
+
+Reading a friends-only feed touches every layer:
+
+```
+GET /posts/getAllFriendsPosts
+      |
+      v
+verify_token          JWT from the access_token header -> request.auth.username
+      |
+      v
+validate_request      ?limit and ?offset parsed, bounded and defaulted
+      |
+      v
+build_graph           on a cache miss: load users and friendships, build an
+                      adjacency map, store it in Redis
+      |
+      v
+shortest_paths        BFS from the caller; cache the distance map
+      |
+      v
+load_friends          bucket distances into friends (1) and extended (2-4)
+      |
+      v
+controller -> model   SELECT one page of posts authored by that set
 ```
 
-# Project: NodeMesh
+The graph is built once and cached; the per-user distance map and friend sets are derived from it and cached separately.
 
-### Implementation of a Social Networking Website with RDBMS and caching
+---
 
-## End-point: create_user
+## Running it
 
-##### Create a new User
-
-### Method: POST
-
-> ```
-> localhost:8000/users/signUp
-> ```
-
-### Body (**raw**)
-
-```json
-{
-  "username": "name12",
-  "email": "name12@gmail.com",
-  "password": "12"
-}
+```bash
+cp .env.example .env
+docker compose up --build
+curl http://localhost:8000/health
 ```
 
-### Response: 200
+Compose starts MySQL, Redis and the application together. The database loads its schema and seed rows from `static/documentation/` on first run, so there is data to query immediately. The seeded accounts are `name1` … `name12`, each with a password equal to its digits (`name7` / `7`) — development fixtures, not something to carry into a deployment.
 
-```json
-{
-  "success": true,
-  "error": null,
-  "results": "Account Created"
-}
+To run against your own services instead:
+
+```bash
+npm install
+cp .env.example .env      # point DB_HOST and REDIS_URL at your instances
+npm start
 ```
 
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
+---
 
-## End-point: login_user
+## Configuration
 
-##### Login User
+| Variable      | Purpose                                                             |
+| ------------- | ------------------------------------------------------------------- |
+| `PORT`        | Port the server binds                                               |
+| `DB_HOST`     | MySQL host                                                          |
+| `DB_USER`     | MySQL user                                                          |
+| `DB_PASSWORD` | MySQL password                                                      |
+| `DB_NAME`     | MySQL database                                                      |
+| `DB_PORT`     | MySQL port                                                          |
+| `REDIS_URL`   | Redis connection string, e.g. `redis://127.0.0.1:6379`              |
+| `EXPIRY`      | Seconds a cached graph, distance map or friend set survives         |
+| `SIGN_SECRET` | JWT signing secret — anyone holding it can mint tokens              |
+| `SALT_ROUNDS` | bcrypt cost factor                                                  |
+| `FILE_PATH`   | Directory uploads are written to                                    |
+| `CORS_ORIGIN` | Comma-separated origin allowlist; empty denies all cross-origin use |
 
-### Method: POST
+`.env.example` carries working defaults that match `docker-compose.yml`.
 
-> ```
-> localhost:8000/users/login
-> ```
+---
 
-### Body (**raw**)
+## API
+
+Authenticated routes expect the token in an **`access_token` header** (not `Authorization: Bearer`).
+
+Every response uses the same envelope:
 
 ```json
-{
-  "username": "name7",
-  "password": "7"
-}
+{ "success": true, "error": null, "results": {} }
 ```
 
-### Response: 200
+### Service
 
-```json
-{
-  "success": true,
-  "error": null,
-  "results": {
-    "username": "name7",
-    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6Im5hbWU3IiwiaWF0IjoxNjQ0NjgwNDI3LCJleHAiOjE2NDQ3NjY4Mjd9.9CWbZnqlUY4omKgl2gLHlM5vOJ8PPfPdUOeCeCsA5HM"
-  }
-}
+| Method | Path      | Auth | Notes                               |
+| ------ | --------- | ---- | ----------------------------------- |
+| GET    | `/`       | —    | Liveness banner                     |
+| GET    | `/health` | —    | Process is up; checks no dependency |
+| GET    | `/ready`  | —    | 503 when MySQL is unreachable       |
+
+### Users
+
+| Method | Path                       | Auth | Notes                                          |
+| ------ | -------------------------- | ---- | ---------------------------------------------- |
+| POST   | `/users/signUp`            | —    | Username 3–30 chars, password ≥ 8, valid email |
+| POST   | `/users/login`             | —    | Returns a 24-hour token                        |
+| GET    | `/users/getAllUsers`       | ✓    |                                                |
+| GET    | `/users/getUser/:username` | ✓    |                                                |
+
+`signUp` and `login` are rate limited to 10 attempts per 15 minutes per address.
+
+### Friends
+
+| Method | Path                        | Auth | Notes                                   |
+| ------ | --------------------------- | ---- | --------------------------------------- |
+| POST   | `/friends/sendRequest`      | ✓    | `to_user`                               |
+| POST   | `/friends/acceptRequest`    | ✓    | Only the addressed recipient may accept |
+| POST   | `/friends/rejectRequest`    | ✓    | Only the addressed recipient may reject |
+| POST   | `/friends/getAllFriends`    | ✓    |                                         |
+| POST   | `/friends/getMutualFriends` | ✓    | `with_username`                         |
+
+### Graph
+
+| Method | Path                         | Auth | Notes                         |
+| ------ | ---------------------------- | ---- | ----------------------------- |
+| GET    | `/graphs/getFriends`         | ✓    | Distance 1                    |
+| GET    | `/graphs/getExtendedFriends` | ✓    | Distance 2–4                  |
+| GET    | `/graphs/getRecommendations` | ✓    | Ranked by Jaccard coefficient |
+
+### Posts
+
+| Method | Path                                  | Auth | Notes                                      |
+| ------ | ------------------------------------- | ---- | ------------------------------------------ |
+| POST   | `/posts/createPost`                   | ✓    | multipart; optional `img_src` image ≤ 5 MB |
+| GET    | `/posts/getAllPublicPosts`            | ✓    | `?limit` (≤ 100, default 20), `?offset`    |
+| GET    | `/posts/getAllFriendsPosts`           | ✓    | paginated                                  |
+| GET    | `/posts/getAllExtendedFriendsPosts`   | ✓    | paginated                                  |
+| GET    | `/posts/getSinglePublicPost`          | ✓    | `post_id`                                  |
+| GET    | `/posts/getSingleFriendsPost`         | ✓    | `post_id`                                  |
+| GET    | `/posts/getSingleExtendedFriendsPost` | ✓    | `post_id`                                  |
+
+### Likes and comments
+
+| Method | Path                           | Auth | Notes                                |
+| ------ | ------------------------------ | ---- | ------------------------------------ |
+| POST   | `/likes/like`                  | ✓    | `post_id`                            |
+| POST   | `/likes/unlike`                | ✓    | `post_id`                            |
+| POST   | `/likes/getLikes`              | ✓    | `post_id`                            |
+| POST   | `/comments/createComment`      | ✓    | `post_id`, `content`                 |
+| POST   | `/comments/deleteComment`      | ✓    | `post_id`, `comment_id`; author only |
+| POST   | `/comments/getCommentsForPost` | ✓    | `post_id`                            |
+
+All six are gated by the post's visibility, so you cannot like or read comments on a post you could not read yourself.
+
+---
+
+## Data model
+
+Six tables, defined in `static/documentation/`:
+
+```
+users ──< friend_requests >── users        pending / accepted / rejected
+users ──< friends >── users                an undirected edge
+users ──< posts                            visibility 0 | 1 | 2
+posts ──< comments >── users
+posts ──< likes >── users
 ```
 
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
+`users.username` is the primary key and is referenced directly by every other table.
 
-## End-point: get_user_details
+---
 
-##### Get User Details
+## Development
 
-### Method: GET
-
-> ```
-> localhost:8000/users/getUser/name2
-> ```
-
-### Headers
-
-| Content-Type | Value                                                                                                                                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| access_token | eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6Im5hbWU3IiwiaWF0IjoxNjQ2NzM5OTM0LCJleHAiOjE2NDY4MjYzMzR9.LaitqwKImOzGbmML_ShT09Ogapje5r6NAUOXarOD4ns |
-
-### Response: 200
-
-```json
-{
-  "success": true,
-  "error": null,
-  "results": {
-    "username": "name2",
-    "email": "name2@gmail.com",
-    "create_time": "2022-02-03T12:01:16.000Z"
-  }
-}
+```bash
+npm test              # jest, 86 tests
+npm run test:coverage
+npm run lint
+npm run format
 ```
 
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
+The suite replaces MySQL and Redis with in-process fakes, so it runs with no services present. The database fake records every statement, which lets tests assert that authorization lives in the SQL predicate rather than being applied after the fact in application code.
 
-## End-point: get_all_users
+Coverage concentrates on what carries security: the visibility matrix as a table, token handling, the friend-request access control, and that database errors never leak SQL or schema names.
 
-##### Get all Users
+CI runs lint, formatting and the suite on Node 20 and 22, then builds the image and brings the full compose stack up to check `/health` and `/ready` against a real MySQL and Redis — the path the mocked suite cannot cover.
 
-### Method: GET
+---
 
-> ```
-> localhost:8000/users/getAllUsers
-> ```
+## Design notes
 
-### Response: 200
+**The feed reads its audience from Redis, not from a SQL join.** A join on `friends` would be self-contained, but authorization consults the cached graph sets, and deriving the feed from a different source could list posts the caller is then refused. Agreement between the two is worth more than the independence. The cost is that the audience travels as an `IN` list bounded by network size rather than page size — fine at distances 1–4, and a materialised audience table if that ever stopped being true.
 
-```json
-{
-  "success": true,
-  "error": null,
-  "results": [
-    {
-      "username": "name1"
-    },
-    {
-      "username": "name10"
-    },
-    {
-      "username": "name11"
-    },
-    {
-      "username": "name2"
-    },
-    {
-      "username": "name3"
-    },
-    {
-      "username": "name4"
-    },
-    {
-      "username": "name5"
-    },
-    {
-      "username": "name6"
-    },
-    {
-      "username": "name7"
-    },
-    {
-      "username": "name8"
-    },
-    {
-      "username": "name9"
-    }
-  ]
-}
+**Shortest paths use BFS, not Dijkstra.** Every friendship edge has weight 1, so a priority queue buys nothing. Measured 1.15×–1.5× faster depending on graph shape — a modest win; the honest reason is that it is the correct algorithm for the graph, not the speed.
+
+**Liveness and readiness are separate.** `/health` deliberately ignores dependencies, so an orchestrator does not restart a healthy process because the database blinked.
+
+---
+
+## Known limitations
+
+- **Shortest paths are recomputed per request.** They should be invalidated on friendship change and computed then, not on every read.
+- **No index on `create_time` or `visibility`,** so feed queries sort without one.
+- **`mysql@2` cannot speak MySQL 8's default auth plugin.** Compose pins `mysql_native_password` to work around it; migrating to `mysql2` is the real fix and brings a promise interface with it.
+- **`username` as primary key** means usernames can never change, and widens every foreign key.
+- **`utf8mb3` columns** cannot store emoji, and post content is capped at 255 characters.
+- **No refresh tokens or revocation.** A token is valid for 24 hours regardless.
+- **The Postman collection in `static/documentation/` predates the current API** and does not reflect pagination, the error format, or the health endpoints.
+
+---
+
+## Layout
+
 ```
-
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
-
-## End-point: send_friend_request
-
-##### Send a Friend Request
-
-### Method: POST
-
-> ```
-> localhost:8000/friends/sendRequest
-> ```
-
-### Headers
-
-| Content-Type | Value                                                                                                                                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| access_token | eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6Im5hbWU3IiwiaWF0IjoxNjQ2NzM5OTM0LCJleHAiOjE2NDY4MjYzMzR9.LaitqwKImOzGbmML_ShT09Ogapje5r6NAUOXarOD4ns |
-
-### Body (**raw**)
-
-```json
-{
-  "to_user": "name12"
-}
-```
-
-### Response: 200
-
-```json
-{
-  "success": true,
-  "error": null,
-  "results": "FriendRequest Sent"
-}
-```
-
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
-
-## End-point: Accept Request
-
-##### Accept a Friend Request
-
-### Method: POST
-
-> ```
-> localhost:8000/friends/acceptRequest
-> ```
-
-### Headers
-
-| Content-Type | Value                                                                                                                                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| access_token | eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6Im5hbWU3IiwiaWF0IjoxNjQ2NzM5OTM0LCJleHAiOjE2NDY4MjYzMzR9.LaitqwKImOzGbmML_ShT09Ogapje5r6NAUOXarOD4ns |
-
-### Body (**raw**)
-
-```json
-{
-  "request_id": "2tgqfyx2h3d0h4vjc5k18s"
-}
-```
-
-### Response: 200
-
-```json
-{
-  "success": true,
-  "error": null,
-  "results": {
-    "fieldCount": 0,
-    "affectedRows": 0,
-    "insertId": 0,
-    "serverStatus": 2,
-    "warningCount": 0,
-    "message": "",
-    "protocol41": true,
-    "changedRows": 0
-  }
-}
-```
-
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
-
-## End-point: Get all friends
-
-##### SQL Get all friends of username
-
-### Method: POST
-
-> ```
-> localhost:8000/friends/getAllFriends
-> ```
-
-### Headers
-
-| Content-Type | Value                                                                                                                                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| access_token | eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6Im5hbWU3IiwiaWF0IjoxNjQ2NzM5OTM0LCJleHAiOjE2NDY4MjYzMzR9.LaitqwKImOzGbmML_ShT09Ogapje5r6NAUOXarOD4ns |
-
-### Body (**raw**)
-
-```json
-{}
-```
-
-### Response: 200
-
-```json
-{
-  "success": true,
-  "error": null,
-  "results": [
-    {
-      "username": "name3",
-      "email": "name3@gmail.com",
-      "create_time": "2022-02-03T12:01:29.000Z"
-    },
-    {
-      "username": "name6",
-      "email": "name6@gmail.com",
-      "create_time": "2022-02-03T19:02:04.000Z"
-    },
-    {
-      "username": "name8",
-      "email": "name8@gmail.com",
-      "create_time": "2022-02-04T08:39:01.000Z"
-    },
-    {
-      "username": "name9",
-      "email": "name9@gmail.com",
-      "create_time": "2022-02-04T08:39:09.000Z"
-    }
-  ]
-}
-```
-
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
-
-## End-point: mutual friends
-
-##### SQL get mutual friends with username
-
-### Method: POST
-
-> ```
-> localhost:8000/friends/getMutualFriends
-> ```
-
-### Headers
-
-| Content-Type | Value                                                                                                                                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| access_token | eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6Im5hbWU3IiwiaWF0IjoxNjQ2NzM5OTM0LCJleHAiOjE2NDY4MjYzMzR9.LaitqwKImOzGbmML_ShT09Ogapje5r6NAUOXarOD4ns |
-
-### Body (**raw**)
-
-```json
-{
-  "with_username": "name1"
-}
-```
-
-### Response: 200
-
-```json
-{
-  "success": true,
-  "error": null,
-  "results": [
-    {
-      "username": "name3"
-    }
-  ]
-}
-```
-
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
-
-## End-point: getFriends
-
-##### Graphs get all friends of username
-
-### Method: GET
-
-> ```
-> localhost:8000/graphs/getFriends
-> ```
-
-### Headers
-
-| Content-Type | Value                                                                                                                                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| access_token | eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6Im5hbWU3IiwiaWF0IjoxNjQ2NzM5OTM0LCJleHAiOjE2NDY4MjYzMzR9.LaitqwKImOzGbmML_ShT09Ogapje5r6NAUOXarOD4ns |
-
-### Response: 200
-
-```json
-{
-  "success": true,
-  "error": null,
-  "results": {
-    "friends": ["name3", "name6", "name8", "name9"]
-  }
-}
-```
-
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
-
-## End-point: getExtendedFriends
-
-##### Graphs Get all Extended friends within 2 <= friend_distance < 5
-
-### Method: GET
-
-> ```
-> localhost:8000/graphs/getExtendedFriends
-> ```
-
-### Headers
-
-| Content-Type | Value                                                                                                                                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| access_token | eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6Im5hbWU3IiwiaWF0IjoxNjQ2NzM5OTM0LCJleHAiOjE2NDY4MjYzMzR9.LaitqwKImOzGbmML_ShT09Ogapje5r6NAUOXarOD4ns |
-
-### Response: 200
-
-```json
-{
-  "success": true,
-  "error": null,
-  "results": {
-    "extended_friends": ["name1", "name10", "name2", "name4", "name5"]
-  }
-}
-```
-
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
-
-## End-point: createPost
-
-##### Create a post with image upload
-
-### Method: POST
-
-> ```
-> localhost:8000/posts/createPost
-> ```
-
-### Headers
-
-| Content-Type | Value                                                                                                                                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| access_token | eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6Im5hbWU3IiwiaWF0IjoxNjQ2NzM5OTM0LCJleHAiOjE2NDY4MjYzMzR9.LaitqwKImOzGbmML_ShT09Ogapje5r6NAUOXarOD4ns |
-
-### Body formdata
-
-| Param      | value                             | Type |
-| ---------- | --------------------------------- | ---- |
-| visibility | 2                                 | text |
-| img_src    | 5i9TjHK0S/silicate-structures.jpg | file |
-| content    | This is a new post                | text |
-
-### Response: 200
-
-```json
-{
-  "success": true,
-  "error": null
-}
-```
-
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
-
-## End-point: getAllPublicPosts
-
-##### Get all public Posts
-
-### Method: GET
-
-> ```
-> localhost:8000/posts/getAllPublicPosts
-> ```
-
-### Headers
-
-| Content-Type | Value                                                                                                                                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| access_token | eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6Im5hbWUxIiwiaWF0IjoxNjQ0NjY2NzQyLCJleHAiOjE2NDQ3NTMxNDJ9.yVAfzNysgpiuriVa-UurvLB9Bt2teapQBT3uBlawUFE |
-
-### Response: 200
-
-```json
-{
-  "success": true,
-  "error": null,
-  "results": [
-    {
-      "post_id": "1ueti9ar8q20f6r7ymm7izv",
-      "content": "This is an image upload by name7",
-      "visibility": "0",
-      "username": "name7",
-      "create_time": "2022-02-12T15:44:39.000Z",
-      "img_src": "static/uploads/1udo61a7du80ab8f3l9pxysilicate-structures.jpg"
-    },
-    {
-      "post_id": "2eufvri9hwa0c8d9au5cjtv",
-      "content": "This is an image upload",
-      "visibility": "0",
-      "username": "name1",
-      "create_time": "2022-02-12T15:12:07.000Z",
-      "img_src": "static/uploads/2dd7z8vrymk0x3blp4l55bgsilicate-structures.jpg"
-    },
-    {
-      "post_id": "2k6xgkf2pa30pe63evdk8us",
-      "content": "This is an image upload by name7",
-      "visibility": "0",
-      "username": "name7",
-      "create_time": "2022-02-12T15:20:35.000Z",
-      "img_src": "static/uploads/2j74fi00qtw0xj9vj1fpx3gsilicate-structures.jpg"
-    },
-    {
-      "post_id": "3jwu5u5beje0kxbdowuespj",
-      "content": "This is an image upload by name7",
-      "visibility": "0",
-      "username": "name1",
-      "create_time": "2022-02-12T15:15:17.000Z",
-      "img_src": "static/uploads/3jv7z1xnb070qq5438p066silicate-structures.jpg"
-    },
-    {
-      "post_id": "45rg7l2p5t806rtlh5u2qkr",
-      "content": "This is an image upload by name7",
-      "visibility": "0",
-      "username": "name7",
-      "create_time": "2022-02-12T15:15:45.000Z",
-      "img_src": "static/uploads/45q74ijjrob0zb86r44myysilicate-structures.jpg"
-    },
-    {
-      "post_id": "elevzp4uf1d0wkd7kcylxym",
-      "content": "This is name1 first post",
-      "visibility": "0",
-      "username": "name1",
-      "create_time": "2022-02-12T11:59:21.000Z",
-      "img_src": null
-    }
-  ]
-}
-```
-
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
-
-## End-point: getAllFriendsPosts
-
-##### Graphs Get all posts of Friends
-
-### Method: GET
-
-> ```
-> localhost:8000/posts/getAllFriendsPosts
-> ```
-
-### Headers
-
-| Content-Type | Value                                                                                                                                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| access_token | eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6Im5hbWU3IiwiaWF0IjoxNjQ0Njc4ODMzLCJleHAiOjE2NDQ3NjUyMzN9.Z29Qi-w6fGzNAFI-LHAR7pYsnsil7CcWzYpdkCqULFg |
-
-### Response: 200
-
-```json
-{
-  "success": true,
-  "error": null,
-  "results": []
-}
-```
-
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
-
-## End-point: getAllExtendedFriendsPosts
-
-##### Graphs Get all friends posts
-
-### Method: GET
-
-> ```
-> localhost:8000/posts/getAllExtendedFriendsPosts
-> ```
-
-### Headers
-
-| Content-Type | Value                                                                                                                                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| access_token | eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6Im5hbWU3IiwiaWF0IjoxNjQ0Njc4ODMzLCJleHAiOjE2NDQ3NjUyMzN9.Z29Qi-w6fGzNAFI-LHAR7pYsnsil7CcWzYpdkCqULFg |
-
-### Response: 200
-
-```json
-{
-  "success": true,
-  "error": null,
-  "results": [
-    {
-      "post_id": "1r09inox2xp0vk6l97rp1oo",
-      "content": "This is name1 third post visibile to friends_of_friends",
-      "visibility": "2",
-      "username": "name1",
-      "create_time": "2022-02-12T12:00:24.000Z",
-      "img_src": null
-    }
-  ]
-}
-```
-
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
-
-## End-point: getImage
-
-##### Get Image from static
-
-### Method: GET
-
-> ```
-> localhost:8000/static/uploads/2j74fi00qtw0xj9vj1fpx3gsilicate-structures.jpg
-> ```
-
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
-
-## End-point: getRecommendations
-
-### Method: GET
-
-> ```
-> localhost:8000/graphs/getRecommendations
-> ```
-
-### Headers
-
-| Content-Type | Value                                                                                                                                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| access_token | eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6Im5hbWU3IiwiaWF0IjoxNjQ2NzM5OTM0LCJleHAiOjE2NDY4MjYzMzR9.LaitqwKImOzGbmML_ShT09Ogapje5r6NAUOXarOD4ns |
-
-### Response: 200
-
-```json
-{
-  "success": true,
-  "error": null,
-  "results": {
-    "friend_recommendations": [
-      {
-        "friend": "name4",
-        "probability": 0.5
-      },
-      {
-        "friend": "name10",
-        "probability": 0.25
-      },
-      {
-        "friend": "name6",
-        "probability": 0.25
-      },
-      {
-        "friend": "name2",
-        "probability": 0.2
-      },
-      {
-        "friend": "name8",
-        "probability": 0.2
-      },
-      {
-        "friend": "name9",
-        "probability": 0.17
-      },
-      {
-        "friend": "name1",
-        "probability": 0.14
-      },
-      {
-        "friend": "name3",
-        "probability": 0.14
-      },
-      {
-        "friend": "name11",
-        "probability": 0
-      },
-      {
-        "friend": "name5",
-        "probability": 0
-      },
-      {
-        "friend": "name7",
-        "probability": 0
-      }
-    ]
-  }
-}
-```
-
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
-
-## End-point: getSinglePublicPost
-
-### Method: GET
-
-> ```
-> localhost:8000/posts/getSinglePublicPost
-> ```
-
-### Headers
-
-| Content-Type | Value                                                                                                                                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| access_token | eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6Im5hbWU3IiwiaWF0IjoxNjQ2NzM5OTM0LCJleHAiOjE2NDY4MjYzMzR9.LaitqwKImOzGbmML_ShT09Ogapje5r6NAUOXarOD4ns |
-
-### Body (**raw**)
-
-```json
-{
-  "post_id": "1ueti9ar8q20f6r7ymm7izv"
-}
-```
-
-### Response: 200
-
-```json
-{
-  "success": true,
-  "error": null,
-  "results": {
-    "post_id": "1ueti9ar8q20f6r7ymm7izv",
-    "content": "This is an image upload by name7",
-    "visibility": "0",
-    "username": "name7",
-    "create_time": "2022-02-12T15:44:39.000Z",
-    "img_src": "static/uploads/1udo61a7du80ab8f3l9pxysilicate-structures.jpg"
-  }
-}
-```
-
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
-
-## End-point: getSingleFriendsPost
-
-### Method: GET
-
-> ```
-> localhost:8000/posts/getSingleFriendsPost
-> ```
-
-### Headers
-
-| Content-Type | Value                                                                                                                                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| access_token | eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6Im5hbWU3IiwiaWF0IjoxNjQ2NzMzNTgyLCJleHAiOjE2NDY4MTk5ODJ9.yTvii8BRjyP69-Tef-sa4qa-UMG7bYzDly6JwomeiME |
-
-### Body (**raw**)
-
-```json
-{
-  "post_id": "1ahgdicyy9d0bxkdswbonv4"
-}
-```
-
-### Response: 200
-
-```json
-{
-  "success": true,
-  "error": null,
-  "results": [
-    {
-      "post_id": "1ahgdicyy9d0bxkdswbonv4",
-      "content": "This is name1 second post only visibile to friends",
-      "visibility": "1",
-      "username": "name1",
-      "create_time": "2022-02-12T12:00:02.000Z",
-      "img_src": null
-    }
-  ]
-}
-```
-
-⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃ ⁃
-
-## End-point: getSingleExtendedFriendsPost
-
-### Method: GET
-
-> ```
-> localhost:8000/posts/getSingleExtendedFriendsPost
-> ```
-
-### Headers
-
-| Content-Type | Value                                                                                                                                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| access_token | eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6Im5hbWU3IiwiaWF0IjoxNjQ2NzMzNTgyLCJleHAiOjE2NDY4MTk5ODJ9.yTvii8BRjyP69-Tef-sa4qa-UMG7bYzDly6JwomeiME |
-
-### Body (**raw**)
-
-```json
-{
-  "post_id": "elevzp4uf1d0wkd7kcylxym"
-}
-```
-
-### Response: 200
-
-```json
-{
-  "success": true,
-  "error": null,
-  "results": [
-    {
-      "post_id": "elevzp4uf1d0wkd7kcylxym",
-      "content": "This is name1 first post",
-      "visibility": "2",
-      "username": "name5",
-      "create_time": "2022-02-12T11:59:21.000Z",
-      "img_src": null
-    }
-  ]
-}
+├── app.js                     Express app assembly
+├── server.js                  process entry point
+├── config/db.js               MySQL pool
+├── routes/                    routing and middleware chains
+├── controllers/               request/response handling
+├── models/                    SQL and data access
+├── middleware/
+│   ├── error_handler.js       central error mapping, JSON 404
+│   ├── graph_middlewares.js   graph / shortest-path / friend-set loaders
+│   ├── middleware_utils.js    their implementations
+│   ├── upload_middleware.js   multer, image-only, 5 MB
+│   └── validate_request.js    schema validation factory
+├── validation/schemas.js      zod schemas per route
+├── utils/
+│   ├── DataStructures.js      Graph: BFS, Jaccard, serialisation
+│   ├── redis_utils.js         cache helpers over one shared client
+│   ├── verify_token.js        JWT and post-visibility middleware
+│   ├── uid.js                 CSPRNG identifiers
+│   └── validate*.js           credential and uniqueness checks
+├── tests/
+│   ├── unit/                  graph algorithms, validation schemas
+│   ├── integration/           authorization, feeds, errors, health
+│   └── helpers/               MySQL and Redis fakes
+└── static/documentation/      schema dumps, Postman collection
 ```
