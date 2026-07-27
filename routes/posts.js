@@ -9,12 +9,22 @@ const {
   load_friends,
 } = require("../middleware/graph_middlewares");
 const uploadFile = require("../middleware/upload_middleware");
+const validate_request = require("../middleware/validate_request");
+const schemas = require("../validation/schemas");
 
 const router = express.Router();
+
+//Populates the caller's friend and extended-friend sets in Redis, which the
+//friends-scoped queries below read from.
+const load_graph = [build_graph, shortest_paths, load_friends];
+const graph_loaded = [verify_token].concat(load_graph);
+
 //Define Routes
+//uploadFile must run before validation: the body of a multipart request is not
+//populated until multer has parsed it.
 router.post(
   "/createPost",
-  [verify_token, uploadFile],
+  [verify_token, uploadFile, validate_request(schemas.createPost)],
   postsController.createPost
 );
 router.get(
@@ -24,31 +34,38 @@ router.get(
 );
 router.get(
   "/getAllFriendsPosts",
-  [verify_token, build_graph, shortest_paths, load_friends],
+  graph_loaded,
   postsController.getAllFriendsPosts
 );
 router.get(
   "/getAllExtendedFriendsPosts",
-  [verify_token, build_graph, shortest_paths, load_friends],
+  graph_loaded,
   postsController.getAllExtendedFriendsPosts
 );
 
 //Get Single Posts
 router.get(
   "/getSinglePublicPost",
-  verify_token,
+  [verify_token, validate_request(schemas.postId)],
   postsController.getSinglePublicPost
 );
 
+//Validate the id before building the graph, so a malformed request is
+//rejected without paying for a graph build and a shortest-path run.
+const single_post_scoped = [
+  verify_token,
+  validate_request(schemas.postId),
+].concat(load_graph);
+
 router.get(
   "/getSingleFriendsPost",
-  [verify_token, build_graph, shortest_paths, load_friends],
+  single_post_scoped,
   postsController.getSingleFriendsPost
 );
 
 router.get(
   "/getSingleExtendedFriendsPost",
-  [verify_token, build_graph, shortest_paths, load_friends],
+  single_post_scoped,
   postsController.getSingleExtendedFriendsPost
 );
 
