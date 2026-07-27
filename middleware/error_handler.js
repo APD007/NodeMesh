@@ -37,6 +37,20 @@ function error_handler(error, request, response, next) {
     });
   }
 
+  //Express and its body parsers raise errors carrying an HTTP status and an
+  //`expose` flag marking the message as safe to show. A body over the size
+  //limit or a malformed JSON payload arrives this way, and both are the
+  //caller's fault -- reporting them as 500 would wrongly blame the server.
+  //Only expose === true is honoured, so a 5xx from a dependency still falls
+  //through to the generic branch below.
+  if (error && error.expose === true && error.status >= 400 && error.status < 500) {
+    return response.status(error.status).json({
+      success: false,
+      error: error.message,
+      results: null,
+    });
+  }
+
   //Everything below is unexpected. Controllers previously serialised these
   //straight into the response body, so a failed query returned the mysql
   //error verbatim -- SQL text, table and column names, and the driver's

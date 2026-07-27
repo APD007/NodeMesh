@@ -5,7 +5,9 @@ module.exports.createPost = function (request, response, next) {
     username: request.auth.username,
     content: request.body.content,
     visibility: request.body.visibility,
-    img_src: request.file.path,
+    //multer only populates request.file when a file part was actually sent.
+    //Reading .path unconditionally threw on every text-only post.
+    img_src: request.file ? request.file.path : null,
   };
   Post.createPost(form_data)
     .then(function (results) {
