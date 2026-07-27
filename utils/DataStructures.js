@@ -1,56 +1,3 @@
-class PQNode {
-  constructor(user, distance) {
-    (this.user = user), (this.distance = distance);
-  }
-}
-
-class PriorityQueue {
-  constructor() {
-    this.items = [];
-  }
-
-  isEmpty() {
-    return this.items.length == 0;
-  }
-  enqueue(user, distance) {
-    let pqNode = new PQNode(user, distance);
-    let contain = false;
-
-    for (let i = 0; i < this.items.length; i++) {
-      if (this.items[i].distance > pqNode.distance) {
-        this.items.splice(i, 0, pqNode);
-        contain = true;
-        break;
-      }
-    }
-
-    if (!contain) {
-      this.items.push(pqNode);
-    }
-  }
-
-  dequeue() {
-    if (this.isEmpty()) {
-      return null;
-    }
-    return this.items.shift();
-  }
-
-  front() {
-    if (this.isEmpty()) {
-      return null;
-    }
-    return this.items[0];
-  }
-
-  rear() {
-    if (this.isEmpty()) {
-      return null;
-    }
-    return this.items[this.items.length - 1];
-  }
-}
-
 class Graph {
   constructor(graph_string) {
     if (graph_string === undefined) {
@@ -59,17 +6,21 @@ class Graph {
       this.load_graph(graph_string);
     }
   }
+  //Adding a vertex that already exists would discard its neighbours.
   addVertex(user) {
-    this.graph.set(user, new Set());
+    if (!this.graph.has(user)) {
+      this.graph.set(user, new Set());
+    }
   }
+  //Friendships are undirected, so the edge is recorded on both endpoints.
+  //Vertices are created on demand: buildGraph inserts every user before any
+  //edge, but a friendship row naming a user who is no longer in the users
+  //table would otherwise throw on the missing Set.
   addEdge(user1, user2) {
+    this.addVertex(user1);
+    this.addVertex(user2);
     this.graph.get(user1).add(user2);
     this.graph.get(user2).add(user1);
-  }
-  printGraph() {
-    for (let user of this.graph) {
-      console.log(user);
-    }
   }
   stringify() {
     let graph_string = {};
@@ -96,24 +47,44 @@ class Graph {
   getGraph() {
     return this.graph;
   }
-  dijkstra(start_user) {
+  //Single-source shortest paths over the friendship graph.
+  //
+  //Every edge here represents one friendship and so has weight 1. On an
+  //unweighted graph a breadth-first traversal reaches each vertex by a
+  //shortest path the first time it is seen, which makes the priority queue
+  //this previously used unnecessary: that queue inserted by linear scan, so
+  //the traversal cost O(V^2) where BFS costs O(V + E). It runs on every
+  //request to a friends-scoped route.
+  //
+  //Unreachable users keep a distance of Infinity. That survives the trip
+  //through Redis as null, which compares false against every distance test in
+  //middleware_utils.loadFriends, so they are correctly excluded.
+  shortestPaths(start_user) {
     let distance = new Map();
-    let parent = new Map();
     for (let user of this.graph.keys()) {
       distance.set(user, Infinity);
-      parent.set(user, null);
+    }
+    //A username absent from the graph has no neighbours to expand. Reading
+    //them would have thrown on the first lookup.
+    if (!this.graph.has(start_user)) {
+      return Object.fromEntries(distance);
     }
     distance.set(start_user, 0);
-    let pq = new PriorityQueue();
-    pq.enqueue(start_user, 0);
-    while (!pq.isEmpty()) {
-      let current = pq.dequeue();
-      let neighbours = this.graph.get(current.user).values();
-      for (let n of neighbours) {
-        if (distance.get(current.user) + 1 < distance.get(n)) {
-          distance.set(n, 1 + distance.get(current.user));
-          parent.set(n, current.user);
-          pq.enqueue(n, distance.get(n));
+
+    let queue = [start_user];
+    //Advance a cursor rather than calling shift(), which is O(n) on a JS array
+    //and would reintroduce quadratic cost on a large frontier.
+    let head = 0;
+    while (head < queue.length) {
+      let current = queue[head];
+      head++;
+      let current_distance = distance.get(current);
+      for (let neighbour of this.graph.get(current)) {
+        //Still Infinity means unvisited, and because BFS expands in
+        //non-decreasing distance order the value assigned here is final.
+        if (distance.get(neighbour) === Infinity) {
+          distance.set(neighbour, current_distance + 1);
+          queue.push(neighbour);
         }
       }
     }

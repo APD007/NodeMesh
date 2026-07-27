@@ -62,7 +62,7 @@ module.exports.shortestPaths = function ({ username: username }) {
       return reject();
     }
     graph = new Graph(graph);
-    let results = graph.dijkstra(username);
+    let results = graph.shortestPaths(username);
     let new_promise;
     try {
       new_promise = await redisSetShortestPaths(username, results);
