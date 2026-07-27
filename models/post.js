@@ -61,7 +61,7 @@ module.exports.getAllFriendsPosts = function ({ username: username }) {
           } catch (error) {
             return reject(error);
           }
-          friend_posts = rows.filter(function (row) {
+          let friend_posts = rows.filter(function (row) {
             return user_friends.has(row.username);
           });
           return resolve(friend_posts);
@@ -89,7 +89,7 @@ module.exports.getAllExtendedFriendsPosts = function ({ username: username }) {
           } catch (error) {
             return reject(error);
           }
-          extended_friends_posts = rows.filter(function (row) {
+          let extended_friends_posts = rows.filter(function (row) {
             return user_extended_friends.has(row.username);
           });
           return resolve(extended_friends_posts);
@@ -139,7 +139,7 @@ module.exports.getSingleFriendsPost = function ({
           } catch (error) {
             return reject(error);
           }
-          friends_post = rows.filter(function (row) {
+          let friends_post = rows.filter(function (row) {
             return user_friends.has(row.username);
           });
           if (friends_post.length == 0) {
@@ -175,7 +175,7 @@ module.exports.getSingleExtendedFriendsPost = function ({
           } catch (error) {
             return reject(error);
           }
-          extended_friends_post = rows.filter(function (row) {
+          let extended_friends_post = rows.filter(function (row) {
             return user_extended_friends.has(row.username);
           });
 

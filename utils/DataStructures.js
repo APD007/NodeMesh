@@ -124,18 +124,23 @@ class Graph {
     if (node1 === node2) {
       return 0;
     }
-    let set1 = new Set();
-    let set2 = new Set();
-    set1 = this.graph.get(node1);
-    set2 = this.graph.get(node2);
-    console.log(set1, set2);
+    let set1 = this.graph.get(node1);
+    let set2 = this.graph.get(node2);
+    //A username absent from the graph has no neighbours. Spreading undefined
+    //would throw, and two users who both have no friends would otherwise
+    //divide 0 by 0 and yield NaN, which corrupts the recommendation sort.
+    if (!set1 || !set2) {
+      return 0;
+    }
     let intersect = new Set(
       [...set1].filter(function (elem) {
         return set2.has(elem);
       })
     );
     let union = new Set([...set1, ...set2]);
-    console.log(node1, node2, intersect, union);
+    if (union.size === 0) {
+      return 0;
+    }
     return parseFloat((intersect.size / union.size).toFixed(2));
   }
   recommendFriends(user1) {
@@ -146,55 +151,14 @@ class Graph {
         probability: this.getJaccardCoefficient(user1, user2),
       });
     }
+    //Returning 1 for equal probabilities made this comparator inconsistent,
+    //which leaves the ordering of tied candidates undefined. Subtracting gives
+    //a well-formed descending comparator that reports ties as 0.
     ans.sort(function (elem1, elem2) {
-      if (elem1.probability > elem2.probability) {
-        return -1;
-      } else {
-        return 1;
-      }
+      return elem2.probability - elem1.probability;
     });
     return ans;
   }
 }
 
 module.exports = Graph;
-//=========TESTING CODE ====================//
-g = new Graph();
-g.addVertex("name1");
-g.addVertex("name2");
-g.addVertex("name3");
-g.addVertex("name4");
-g.addVertex("name5");
-g.addVertex("name6");
-g.addVertex("name7");
-g.addVertex("name8");
-g.addVertex("name9");
-g.addVertex("name10");
-
-g.addEdge("name1", "name2");
-g.addEdge("name1", "name3");
-g.addEdge("name1", "name4");
-g.addEdge("name2", "name5");
-g.addEdge("name3", "name4");
-g.addEdge("name3", "name6");
-g.addEdge("name6", "name7");
-g.addEdge("name7", "name8");
-g.addEdge("name7", "name9");
-g.addEdge("name9", "name10");
-
-console.log("Graph 1");
-g.printGraph();
-
-// let { distance, parent } = g.dijkstra("name1");
-
-// console.log(distance);
-
-graph_string = JSON.parse(JSON.stringify(g.stringify()));
-
-G = new Graph(graph_string);
-console.log("Graph 2");
-G.printGraph();
-// let distance = G.dijkstra("name1");
-// console.log(distance);
-
-console.log(G.recommendFriends("name1"));
