@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    strategy:
+      # Run every version even if one fails, so a single break does not hide
+      # the state of the others.
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      # ci installs exactly what the lockfile pins and fails if package.json
+      # and the lockfile disagree, which install would silently reconcile.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test -- --coverage
+
+      # The suite mocks MySQL and Redis, so it needs no services. This step
+      # checks the thing the suite cannot: that every module still parses and
+      # the app assembles without a database present.
+      - name: Verify the application builds
+        run: node -e "require('./app'); console.log('app assembled OK')"
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t nodemesh:ci .
+
+      # Bring the full stack up and confirm the app answers once MySQL and
+      # Redis are actually reachable -- the path the unit suite cannot cover.
+      - name: Start the stack
+        run: docker compose up -d --build
+
+      - name: Wait for the API to answer
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/health > /dev/null; then
+              echo "API is up"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "API did not come up in time"
+          docker compose logs
+          exit 1
+
+      - name: Check readiness reports the database reachable
+        run: curl -fsS http://localhost:8000/ready | tee /dev/stderr | grep -q '"database":"ok"'
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v

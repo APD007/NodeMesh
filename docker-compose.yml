@@ -1,0 +1,59 @@
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: NodeMesh_dev
+      MYSQL_USER: nodemesh
+      MYSQL_PASSWORD: nodemesh
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      # Anything mounted here runs the first time the data directory is
+      # created. Pointing straight at the committed dump means the schema has
+      # one source of truth rather than a copy that can drift.
+      - ./static/documentation/NodeMesh_dev_2022-03-10_144333.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      # Without this the application starts before MySQL finishes its first
+      # run initialisation and fails its first queries.
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      PORT: 8000
+      DB_HOST: mysql
+      DB_USER: nodemesh
+      DB_PASSWORD: nodemesh
+      DB_NAME: NodeMesh_dev
+      DB_PORT: 3306
+      REDIS_URL: redis://redis:6379
+      EXPIRY: 3600
+      SIGN_SECRET: local-development-secret-change-me
+      SALT_ROUNDS: 10
+      FILE_PATH: ./static/uploads
+      CORS_ORIGIN: ""
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  mysql_data:
