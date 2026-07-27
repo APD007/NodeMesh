@@ -27,7 +27,7 @@ router.post(
 
 router.post(
   "/getCommentsForPost",
-  verify_token,
+  [verify_token, build_graph, shortest_paths, load_friends, verify_access],
   commentsController.getCommentsForPost
 );
 

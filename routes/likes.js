@@ -12,7 +12,6 @@ const {
 
 const router = express.Router();
 
-//@audit Can someone who has no access to this post like or comment this post
 //Define Routes
 router.post(
   "/like",
@@ -25,6 +24,10 @@ router.post(
   [verify_token, build_graph, shortest_paths, load_friends, verify_access],
   likesController.unlike
 );
-router.post("/getLikes", verify_token, likesController.getLikes);
+router.post(
+  "/getLikes",
+  [verify_token, build_graph, shortest_paths, load_friends, verify_access],
+  likesController.getLikes
+);
 
 module.exports = router;

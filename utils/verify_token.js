@@ -30,14 +30,17 @@ function verify_token(request, response, next) {
   }
 }
 
+//Authorizes an action on the single post named by request.body.post_id.
+//Visibility is 0 = public, 1 = friends (graph distance 1), 2 = friends of
+//friends (distance 2-4). The friend sets this reads are populated into Redis
+//by the build_graph -> shortest_paths -> load_friends chain, which must run
+//before this middleware.
 function verify_access(request, response, next) {
   let username = request.auth.username;
   let post_id = request.body.post_id;
-  //@todo get the details of the post posted_by, post_visibility
-  //and see whether this username has access to do
-  //something to this post
+
   pool.query(
-    `SELECT * from posts WHERE post_id=?`,
+    `SELECT username, visibility FROM posts WHERE post_id=?`,
     [post_id],
     async function (error, results) {
       if (error) {
@@ -47,54 +50,55 @@ function verify_access(request, response, next) {
           results: null,
         });
       }
-      let rows = Object.values(JSON.parse(JSON.stringify(results)))[0];
-      let post_created_by = rows.username;
-      let post_visibility = parseInt(rows.visibility);
-      if (post_visibility == 0) {
-        next();
-      } else if (post_visibility == 1) {
-        let user_friends;
-        try {
-          user_friends = new Set(await redisGetFriends(username));
-        } catch (error) {
-          return response.status(400).json({
-            success: false,
-            error: error,
-            results: null,
-          });
-        }
-        if (user_friends.has(post_created_by)) {
-          next();
-        } else {
-          return response.status(400).json({
-            success: false,
-            error: error,
-            results: null,
-          });
-        }
-      } else {
-        let user_extended_friends;
-        try {
-          user_extended_friends = new Set(
-            await redisGetExtendedFriends(username)
-          );
-        } catch (error) {
-          return response.status(400).json({
-            success: false,
-            error: error,
-            results: results,
-          });
-        }
-        if (user_extended_friends.has(post_created_by)) {
-          next();
-        } else {
-          return response.status(400).json({
-            success: false,
-            error: error,
-            results: null,
-          });
-        }
+      //This previously dereferenced results[0] unconditionally, so an unknown
+      //post_id threw inside the driver callback. That throw is asynchronous and
+      //has no surrounding try/catch, so it terminated the process rather than
+      //failing the request.
+      if (!results || results.length === 0) {
+        return response.status(404).json({
+          success: false,
+          error: "No Post with such id exists",
+          results: null,
+        });
       }
+
+      let post_created_by = results[0].username;
+      let post_visibility = parseInt(results[0].visibility);
+
+      //A post is always visible to its author. The author is at graph distance
+      //0 from themselves and so appears in neither the friends nor the extended
+      //friends set, which previously locked users out of their own non-public
+      //posts.
+      if (post_visibility === 0 || post_created_by === username) {
+        return next();
+      }
+
+      let audience;
+      try {
+        audience = new Set(
+          post_visibility === 1
+            ? await redisGetFriends(username)
+            : await redisGetExtendedFriends(username)
+        );
+      } catch (error) {
+        return response.status(400).json({
+          success: false,
+          error: error,
+          results: null,
+        });
+      }
+
+      if (audience.has(post_created_by)) {
+        return next();
+      }
+      //Denials previously returned 400 carrying `error: error`, which at this
+      //point is always null, so the client received a failure with no reason.
+      //A cache miss yields an empty set and therefore also denies: fail closed.
+      return response.status(403).json({
+        success: false,
+        error: "Not Authorized",
+        results: null,
+      });
     }
   );
 }
