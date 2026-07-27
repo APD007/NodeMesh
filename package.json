@@ -1,7 +1,7 @@
 {
   "name": "nodemesh",
   "version": "1.0.0",
-  "description": "Take Home Assignment",
+  "description": "Social networking REST API where post visibility is derived from distance in a friendship graph. Node.js, Express, MySQL, Redis.",
   "main": "server.js",
   "scripts": {
     "start": "nodemon server.js",
