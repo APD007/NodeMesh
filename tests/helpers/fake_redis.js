@@ -19,6 +19,9 @@ function create_fake_redis() {
       const raw = store.get("graph");
       return raw === undefined ? null : JSON.parse(raw);
     },
+    redisGraphExists: async function () {
+      return store.has("graph");
+    },
     redisClearGraph: async function () {
       store.delete("graph");
     },

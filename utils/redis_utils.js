@@ -55,6 +55,15 @@ async function get(key) {
   return client.get(key);
 }
 
+//REDIS EXISTS
+//Presence test that transfers and parses nothing. buildGraph only needs to know
+//whether the graph key is populated; GETting the whole serialised graph to
+//answer that question costs an O(V+E) transfer and parse on every request.
+async function exists(key) {
+  await ready();
+  return (await client.exists(key)) === 1;
+}
+
 //REDIS CLEAR
 async function clear(key) {
   await ready();
@@ -77,6 +86,10 @@ async function redisSetGraph(data) {
 async function redisGetGraph() {
   const value = await get("graph");
   return value === null ? null : JSON.parse(value);
+}
+
+async function redisGraphExists() {
+  return await exists("graph");
 }
 
 async function redisClearGraph() {
@@ -149,6 +162,7 @@ module.exports = {
   disconnect,
   redisSetGraph,
   redisGetGraph,
+  redisGraphExists,
   redisClearGraph,
   redisSetShortestPaths,
   redisGetShortestPaths,
