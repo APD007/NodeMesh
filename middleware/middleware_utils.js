@@ -1,4 +1,10 @@
 const Graph = require("../utils/DataStructures");
+
+//How many recommendations the API returns. Unbounded, this endpoint returned
+//one entry per user in the graph -- 174KB for 5,000 users -- which dominated
+//response time once the cache stopped being the bottleneck.
+const RECOMMENDATION_LIMIT =
+  parseInt(process.env.RECOMMENDATION_LIMIT, 10) || 20;
 const { getAllVertices, getAllEdges } = require("../utils/graph_utils");
 const {
   redisSetGraph,
@@ -164,7 +170,10 @@ module.exports.loadRecommendations = function ({ username: username }) {
       return reject();
     }
     graph = new Graph(graph);
-    let friend_recommendations = graph.recommendFriends(username);
+    let friend_recommendations = graph.recommendFriends(
+      username,
+      RECOMMENDATION_LIMIT
+    );
     try {
       await redisSetFriendRecommendations(username, friend_recommendations);
     } catch (error) {

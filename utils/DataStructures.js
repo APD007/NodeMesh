@@ -114,9 +114,32 @@ class Graph {
     }
     return parseFloat((intersect.size / union.size).toFixed(2));
   }
-  recommendFriends(user1) {
+  //Scoring every vertex costs O(V * degree) and, on a 5,000-user graph,
+  //produced a 174KB response listing all 5,000 users. Only someone sharing at
+  //least one neighbour with user1 can score above zero, so the candidate set is
+  //the two-hop neighbourhood; everyone else is a guaranteed zero.
+  //
+  //`limit` caps the result for API callers. Omitting it preserves the original
+  //contract of one entry per vertex -- the zero-scoring remainder is appended
+  //after the ranked candidates, which keeps the list in descending order.
+  recommendFriends(user1, limit = Infinity) {
+    let candidates = new Set();
+    let neighbours = this.graph.get(user1);
+    if (neighbours) {
+      for (let neighbour of neighbours) {
+        let second_hop = this.graph.get(neighbour);
+        if (!second_hop) {
+          continue;
+        }
+        for (let candidate of second_hop) {
+          candidates.add(candidate);
+        }
+      }
+    }
+    candidates.delete(user1);
+
     let ans = [];
-    for (let user2 of this.graph.keys()) {
+    for (let user2 of candidates) {
       ans.push({
         friend: user2,
         probability: this.getJaccardCoefficient(user1, user2),
@@ -128,6 +151,15 @@ class Graph {
     ans.sort(function (elem1, elem2) {
       return elem2.probability - elem1.probability;
     });
+
+    if (limit !== Infinity) {
+      return ans.slice(0, limit);
+    }
+    for (let user2 of this.graph.keys()) {
+      if (!candidates.has(user2)) {
+        ans.push({ friend: user2, probability: 0 });
+      }
+    }
     return ans;
   }
 }
