@@ -1,4 +1,5 @@
 const Graph = require("../utils/DataStructures");
+const { recordCache, graphRebuilds } = require("../utils/metrics");
 
 //How many recommendations the API returns. Unbounded, this endpoint returned
 //one entry per user in the graph -- 174KB for 5,000 users -- which dominated
@@ -41,7 +42,9 @@ module.exports.buildGraph = function () {
     } catch (error) {
       return reject(error);
     }
+    recordCache("graph", present);
     if (!present) {
+      graphRebuilds.inc();
       let graph = new Graph();
       let vertices, edges;
       try {
@@ -76,6 +79,7 @@ module.exports.shortestPaths = function ({ username: username }) {
   return new Promise(async function (resolve, reject) {
     try {
       const cached = await redisGetShortestPaths(username);
+      recordCache("shortest_paths", cached !== null && cached !== undefined);
       if (cached !== null && cached !== undefined) {
         return resolve();
       }
@@ -109,6 +113,7 @@ module.exports.loadFriends = function ({ username: username }) {
         redisGetFriends(username),
         redisGetExtendedFriends(username),
       ]);
+      recordCache("friends", friends !== null && extended !== null);
       if (friends !== null && extended !== null) {
         return resolve();
       }
@@ -154,6 +159,7 @@ module.exports.loadRecommendations = function ({ username: username }) {
   return new Promise(async function (resolve, reject) {
     try {
       const cached = await redisGetFriendRecommendations(username);
+      recordCache("recommendations", cached !== null && cached !== undefined);
       if (cached !== null && cached !== undefined) {
         return resolve();
       }

@@ -6,6 +6,7 @@ const morgan = require("morgan");
 const helmet = require("helmet");
 const cors = require("cors");
 const rateLimit = require("express-rate-limit");
+const { register, httpRequestDuration } = require("./utils/metrics");
 
 //Define Router Files
 const indexRouter = require("./routes/index");
@@ -87,6 +88,32 @@ app.use("/static", express.static("./static"));
 if (process.env.NODE_ENV !== "test") {
   app.use(morgan("tiny"));
 }
+
+//Latency and status for every request. Registered before the routers so it
+//observes the whole chain, including the graph middlewares. request.route is
+//only populated after routing, so the path template is read on finish; falling
+//back to "unmatched" keeps 404 floods from creating a label per bad URL.
+app.use(function (request, response, next) {
+  const done = httpRequestDuration.startTimer();
+  response.on("finish", function () {
+    const route =
+      (request.route && request.baseUrl + request.route.path) || "unmatched";
+    done({
+      method: request.method,
+      route: route,
+      status: response.statusCode,
+    });
+  });
+  next();
+});
+
+//Scrape endpoint. Deliberately unauthenticated and outside the rate limiter:
+//a scraper polling every 15s must never be throttled, and the payload carries
+//no user data.
+app.get("/metrics", async function (request, response) {
+  response.set("Content-Type", register.contentType);
+  return response.send(await register.metrics());
+});
 
 //Define Routes
 app.use("/", indexRouter);
